@@ -1,13 +1,16 @@
-const CACHE = 'cedar-slate-v1';
+const CACHE = 'cedar-slate-38da9774';
 const ASSETS = [
-  '/',
-  '/index.html',
-  '/styles.css',
-  '/app.js',
-  '/manifest.webmanifest',
-  '/icons/favicon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  "/",
+  "/app.js",
+  "/apple-touch-icon.png",
+  "/favicon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/privacy.html",
+  "/styles.css"
 ];
 
 self.addEventListener('install', (event) => {
@@ -25,17 +28,20 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.startsWith('/api/')) return;
 
   // Pages: network first, fall back to the cached copy when offline.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/index.html', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html')))
     );
     return;
   }
@@ -43,8 +49,10 @@ self.addEventListener('fetch', (event) => {
   // Everything else: cache first, then network.
   event.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy));
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
+      }
       return res;
     }))
   );

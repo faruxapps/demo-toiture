@@ -4,6 +4,8 @@
   var form = document.getElementById('quote-form');
   var success = document.getElementById('success');
   var again = document.getElementById('again');
+  var formError = document.getElementById('form-error');
+  var mode = form ? (form.getAttribute('data-mode') || 'sample') : 'sample';
 
   function fieldOf(id) {
     var el = document.getElementById(id);
@@ -24,11 +26,10 @@
     var first = null;
     function fail(id, msg) { setError(id, msg); if (!first) first = document.getElementById(id); ok = false; }
 
-    var name = form.name.value.trim();
-    if (name.length < 2) fail('name', 'Please enter your name.'); else setError('name');
+    if (form.name.value.trim().length < 2) fail('name', 'Please enter your name.'); else setError('name');
 
-    var phoneDigits = digits(form.phone.value);
-    if (phoneDigits.length < 10 || phoneDigits.length > 11) fail('phone', 'Enter a 10-digit phone number so we can call you.'); else setError('phone');
+    var d = digits(form.phone.value);
+    if (d.length < 10 || d.length > 11) fail('phone', 'Enter a 10-digit phone number so we can call you.'); else setError('phone');
 
     var email = form.email.value.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('email', 'That email does not look right.'); else setError('email');
@@ -48,18 +49,59 @@
     return raw.trim();
   }
 
+  function showSuccess() {
+    document.getElementById('s-name').textContent = form.name.value.trim().split(/\s+/)[0];
+    document.getElementById('s-phone').textContent = formatPhone(form.phone.value);
+    document.getElementById('s-address').textContent = form.address.value.trim();
+    document.getElementById('s-service').textContent = form.service.value;
+    form.hidden = true;
+    success.hidden = false;
+    success.focus();
+    success.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function showSendError() {
+    if (!formError) return;
+    formError.hidden = false;
+    formError.focus();
+  }
+
+  function payload() {
+    var extra = form.extra && form.extra.value ? (form.extra.getAttribute('data-label') || 'Info') + ': ' + form.extra.value : '';
+    return {
+      name: form.name.value.trim(),
+      phone: formatPhone(form.phone.value),
+      email: form.email.value.trim(),
+      address: form.address.value.trim(),
+      service: form.service.value,
+      extra: extra,
+      details: form.details.value.trim(),
+      website: form.website ? form.website.value : ''
+    };
+  }
+
   if (form) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (formError) formError.hidden = true;
       if (!validate()) return;
-      document.getElementById('s-name').textContent = form.name.value.trim().split(/\s+/)[0];
-      document.getElementById('s-phone').textContent = formatPhone(form.phone.value);
-      document.getElementById('s-address').textContent = form.address.value.trim();
-      document.getElementById('s-service').textContent = form.service.value;
-      form.hidden = true;
-      success.hidden = false;
-      success.focus();
-      success.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
+      if (mode !== 'live') { showSuccess(); return; }
+
+      var btn = form.querySelector('button[type=submit]');
+      var label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Sending…';
+      fetch('/api/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload())
+      }).then(function (r) {
+        if (r.ok) showSuccess(); else showSendError();
+      }).catch(showSendError).then(function () {
+        btn.disabled = false;
+        btn.textContent = label;
+      });
     });
 
     ['name', 'phone', 'email', 'address', 'service'].forEach(function (id) {
